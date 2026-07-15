@@ -715,3 +715,85 @@ html[data-theme="dark"] .sun-icon { display: block; }
   .reveal { opacity: 1; transform: none; filter: none; }
   .meter i { transform: scaleX(var(--level-scale)); }
 }
+
+/* Mobile navigation and scrolling performance */
+html.js-scroll-controlled { scroll-behavior: auto; }
+section[id] { scroll-margin-top: 86px; }
+
+body.nav-jump .nav-links,
+body.nav-jump .nav-backdrop {
+  transition: none !important;
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+}
+
+body.is-scrolling .ambient,
+body.is-scrolling .orbit,
+body.is-scrolling .hero-network *,
+body.is-scrolling .section-art *,
+body.is-scrolling .status-dot,
+body.is-scrolling .meter i::after,
+body.is-programmatic-scrolling .ambient,
+body.is-programmatic-scrolling .orbit,
+body.is-programmatic-scrolling .hero-network *,
+body.is-programmatic-scrolling .section-art *,
+body.is-programmatic-scrolling .status-dot,
+body.is-programmatic-scrolling .meter i::after {
+  animation-play-state: paused !important;
+}
+
+@media (max-width: 900px), (hover: none), (pointer: coarse) {
+  body { background-attachment: scroll; }
+
+  .reveal {
+    opacity: 1;
+    transform: none;
+    filter: none;
+    transition: none;
+  }
+
+  .noise,
+  .ambient,
+  .section::before {
+    display: none;
+  }
+
+  .glass,
+  .nav,
+  .nav-links,
+  .nav-backdrop,
+  .button-ghost,
+  .eyebrow {
+    backdrop-filter: none;
+    -webkit-backdrop-filter: none;
+  }
+
+  .nav {
+    background: color-mix(in srgb, var(--nav-bg) 96%, var(--surface-solid));
+  }
+
+  .nav-links {
+    background: color-mix(in srgb, var(--surface-solid) 96%, var(--bg-soft));
+    will-change: auto;
+  }
+
+  .nav-backdrop {
+    background: rgba(5, 10, 18, .56);
+  }
+
+  .glass {
+    background:
+      linear-gradient(145deg, rgba(255,255,255,.08), rgba(255,255,255,.015)),
+      var(--surface-solid);
+  }
+
+  .section-art,
+  .hero-network {
+    filter: none;
+  }
+
+  .profile-card,
+  .meter i {
+    will-change: auto;
+  }
+}

@@ -1,5 +1,6 @@
 (() => {
   const root = document.documentElement;
+  const body = document.body;
   const header = document.querySelector('.site-header');
   const menuButton = document.querySelector('.menu-toggle');
   const menu = document.querySelector('.nav-links');
@@ -8,9 +9,12 @@
   const themeMeta = document.querySelector('meta[name="theme-color"]');
   const progressBar = document.querySelector('.scroll-progress span');
   const navAnchors = [...document.querySelectorAll('.nav-links a[href^="#"]')];
+  const internalAnchors = [...document.querySelectorAll('a[href^="#"]')];
   const sections = [...document.querySelectorAll('main section[id]')];
+  const revealItems = [...document.querySelectorAll('.reveal, .skill-card')];
   const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
   const finePointer = window.matchMedia('(hover: hover) and (pointer: fine)').matches;
+  const mobilePerformanceMode = window.matchMedia('(max-width: 900px), (hover: none), (pointer: coarse)');
 
   const year = document.getElementById('year');
   if (year) year.textContent = new Date().getFullYear();
@@ -40,7 +44,7 @@
   const closeMenu = ({ restoreFocus = false } = {}) => {
     if (!menu || !menuButton) return;
     menu.classList.remove('open');
-    document.body.classList.remove('menu-open');
+    body.classList.remove('menu-open');
     menuButton.classList.remove('open');
     menuButton.setAttribute('aria-expanded', 'false');
     menuButton.setAttribute('aria-label', 'Open navigation');
@@ -53,7 +57,7 @@
     if (!menu || !menuButton) return;
     lastFocusedBeforeMenu = document.activeElement;
     menu.classList.add('open');
-    document.body.classList.add('menu-open');
+    body.classList.add('menu-open');
     menuButton.classList.add('open');
     menuButton.setAttribute('aria-expanded', 'true');
     menuButton.setAttribute('aria-label', 'Close navigation');
@@ -80,7 +84,6 @@
   });
 
   backdrop?.addEventListener('click', () => closeMenu({ restoreFocus: true }));
-  navAnchors.forEach(anchor => anchor.addEventListener('click', () => closeMenu()));
 
   document.addEventListener('keydown', event => {
     if (event.key === 'Escape' && menu?.classList.contains('open')) {
@@ -92,7 +95,112 @@
   window.addEventListener('resize', syncMobileMenuState, { passive: true });
   syncMobileMenuState();
 
+  const showAllContent = () => revealItems.forEach(item => item.classList.add('visible'));
+  let revealObserver = null;
+
+  if (reducedMotion || mobilePerformanceMode.matches || !('IntersectionObserver' in window)) {
+    showAllContent();
+  } else {
+    revealObserver = new IntersectionObserver(entries => {
+      entries.forEach(entry => {
+        if (entry.isIntersecting) {
+          entry.target.classList.add('visible');
+          revealObserver?.unobserve(entry.target);
+        }
+      });
+    }, { threshold: 0.075, rootMargin: '0px 0px -22px' });
+    revealItems.forEach(item => revealObserver.observe(item));
+  }
+
+  const enableMobileContent = event => {
+    if (!event.matches) return;
+    revealObserver?.disconnect();
+    revealObserver = null;
+    showAllContent();
+  };
+  mobilePerformanceMode.addEventListener?.('change', enableMobileContent);
+
+  const currentHashTarget = window.location.hash && document.querySelector(window.location.hash);
+  currentHashTarget?.querySelectorAll('.reveal, .skill-card').forEach(item => item.classList.add('visible'));
+
+  let activeScrollFrame = 0;
+
+  const cancelProgrammaticScroll = () => {
+    if (activeScrollFrame) cancelAnimationFrame(activeScrollFrame);
+    activeScrollFrame = 0;
+    root.classList.remove('js-scroll-controlled');
+    body.classList.remove('is-programmatic-scrolling');
+  };
+
+  const scrollToTarget = target => {
+    cancelProgrammaticScroll();
+
+    const startY = window.scrollY;
+    const headerOffset = Math.ceil(header?.getBoundingClientRect().height || 58) + 18;
+    const rawTargetY = target === body ? 0 : target.getBoundingClientRect().top + startY - headerOffset;
+    const maxTargetY = Math.max(0, document.documentElement.scrollHeight - window.innerHeight);
+    const targetY = Math.min(Math.max(0, rawTargetY), maxTargetY);
+    const distance = targetY - startY;
+
+    if (Math.abs(distance) < 2 || reducedMotion) {
+      root.classList.add('js-scroll-controlled');
+      window.scrollTo(0, targetY);
+      requestAnimationFrame(() => root.classList.remove('js-scroll-controlled'));
+      return;
+    }
+
+    const duration = Math.min(500, Math.max(280, 240 + Math.abs(distance) * 0.055));
+    const startedAt = performance.now();
+    const easeInOutCubic = progress => progress < 0.5
+      ? 4 * progress * progress * progress
+      : 1 - Math.pow(-2 * progress + 2, 3) / 2;
+
+    root.classList.add('js-scroll-controlled');
+    body.classList.add('is-programmatic-scrolling');
+
+    const step = now => {
+      const progress = Math.min(1, (now - startedAt) / duration);
+      window.scrollTo(0, startY + distance * easeInOutCubic(progress));
+
+      if (progress < 1) {
+        activeScrollFrame = requestAnimationFrame(step);
+      } else {
+        activeScrollFrame = 0;
+        root.classList.remove('js-scroll-controlled');
+        body.classList.remove('is-programmatic-scrolling');
+      }
+    };
+
+    activeScrollFrame = requestAnimationFrame(step);
+  };
+
+  internalAnchors.forEach(anchor => {
+    anchor.addEventListener('click', event => {
+      const hash = anchor.getAttribute('href');
+      if (!hash || hash === '#') return;
+
+      const target = document.querySelector(hash);
+      if (!target) return;
+
+      event.preventDefault();
+      showAllContent();
+      body.classList.add('nav-jump');
+      closeMenu();
+
+      if (window.location.hash !== hash) history.pushState(null, '', hash);
+
+      requestAnimationFrame(() => {
+        scrollToTarget(target);
+        requestAnimationFrame(() => body.classList.remove('nav-jump'));
+      });
+    });
+  });
+
+  window.addEventListener('touchstart', cancelProgrammaticScroll, { passive: true });
+  window.addEventListener('wheel', cancelProgrammaticScroll, { passive: true });
+
   let scrollTicking = false;
+  let scrollStopTimer = 0;
   const updateScrollUI = () => {
     const scrollTop = window.scrollY;
     const maxScroll = document.documentElement.scrollHeight - window.innerHeight;
@@ -108,6 +216,10 @@
   };
 
   const onScroll = () => {
+    body.classList.add('is-scrolling');
+    window.clearTimeout(scrollStopTimer);
+    scrollStopTimer = window.setTimeout(() => body.classList.remove('is-scrolling'), 130);
+
     if (!scrollTicking) {
       requestAnimationFrame(updateScrollUI);
       scrollTicking = true;
@@ -130,21 +242,6 @@
   document.querySelectorAll('[data-delay]').forEach(element => {
     element.style.setProperty('--delay', `${Math.min(Number(element.dataset.delay) || 0, 240)}ms`);
   });
-
-  const revealItems = document.querySelectorAll('.reveal, .skill-card');
-  if (reducedMotion || !('IntersectionObserver' in window)) {
-    revealItems.forEach(item => item.classList.add('visible'));
-  } else {
-    const observer = new IntersectionObserver(entries => {
-      entries.forEach(entry => {
-        if (entry.isIntersecting) {
-          entry.target.classList.add('visible');
-          observer.unobserve(entry.target);
-        }
-      });
-    }, { threshold: 0.075, rootMargin: '0px 0px -22px' });
-    revealItems.forEach(item => observer.observe(item));
-  }
 
   if (!reducedMotion && finePointer) {
     document.querySelectorAll('.glass').forEach(card => {
